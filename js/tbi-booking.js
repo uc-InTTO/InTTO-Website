@@ -48,6 +48,15 @@ const timeSlots = [
   { start: '4:00PM', end: '4:30PM', value: '16:00' }
 ];
 
+const coworkingServiceType = 'Co-Working Space';
+const activeBookingStatuses = ['pending', 'confirmed', 'rescheduled', 'completed'];
+
+function isBookingConflict(booking, requestedServiceType) {
+  return activeBookingStatuses.includes(booking.status) &&
+    booking.serviceType !== coworkingServiceType &&
+    requestedServiceType !== coworkingServiceType;
+}
+
 function initCalendar() {
   renderCalendar();
   setupEventListeners();
@@ -181,14 +190,16 @@ function showTimeSlots(date) {
     }
     else {
       // PRIORITY: Only check for ACTIVE bookings. Cancelled bookings are ignored here.
-      const activeBooking = bookedSlots.find(booking => 
-        booking.timeSlot === slot.value && 
-        ['pending', 'confirmed', 'rescheduled', 'completed'].includes(booking.status)
+      const activeBooking = bookedSlots.find(booking =>
+        booking.timeSlot === slot.value && isBookingConflict(booking, null)
       );
       
       if (activeBooking) {
         slotElement.classList.add('booked');
-        // No click listener = unclickable
+        slotElement.classList.add('coworking-available');
+        slotElement.innerHTML = `${slot.start}-${slot.end}<br><small>Co-Working Space available</small>`;
+        slotElement.title = 'Booked for another service. Co-Working Space can still be booked.';
+        slotElement.addEventListener('click', () => selectTimeSlot(slot, slotElement));
       } 
       else {
         // Available slot (even if it was cancelled previously)
@@ -362,9 +373,9 @@ async function handleBookingSubmit(e) {
     const existingBookings = await getDocs(q);
 
     // Only fail if there is an ACTIVE booking. Cancelled does NOT block.
-    const isSlotTaken = !existingBookings.empty && existingBookings.docs.some(d => {
-      return ['pending', 'confirmed', 'rescheduled', 'completed'].includes(d.data().status);
-    });
+    const isSlotTaken = existingBookings.docs.some(d =>
+      isBookingConflict(d.data(), formData.serviceType)
+    );
 
     if (isSlotTaken) {
       alert('Sorry, this time slot has just been booked. Please select another time.');
@@ -379,6 +390,7 @@ async function handleBookingSubmit(e) {
     await setDoc(doc(db, 'reservedSlots', newBookingRef.id), {
       date: formData.date,
       timeSlot: formData.timeSlot,
+      serviceType: formData.serviceType,
       status: 'pending'
     });
     
@@ -479,10 +491,10 @@ function getCalendarCellData(dateStr, timeSlot) {
   }
   
   // Only show ACTIVE bookings. Cancelled are invisible/available.
-  const activeBooking = allBookings.find(b => 
+  const activeBooking = allBookings.find(b =>
     b.date === dateStr && 
     b.timeSlot === timeSlot &&
-    ['pending', 'confirmed', 'rescheduled', 'completed'].includes(b.status)
+    isBookingConflict(b, null)
   );
   
   if (activeBooking) {

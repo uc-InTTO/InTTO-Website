@@ -61,6 +61,12 @@ const timeSlotDisplay = {
 
 const timeSlotOrder = Object.keys(timeSlotDisplay);
 const timeSlotSortIndex = new Map(timeSlotOrder.map((timeSlot, index) => [timeSlot, index]));
+const coworkingServiceType = 'Co-Working Space';
+
+function servicesConflict(firstServiceType, secondServiceType) {
+  return firstServiceType !== coworkingServiceType &&
+    secondServiceType !== coworkingServiceType;
+}
 
 document.addEventListener('DOMContentLoaded', () => {
   setupEventListeners();
@@ -735,6 +741,7 @@ async function handleSingleReschedule() {
     await setDoc(doc(db, 'reservedSlots', currentBookingId), {
       date: newDate,
       timeSlot: newTimeSlot,
+      serviceType: booking.serviceType || 'TBI Assessment',
       status: 'rescheduled'
     }, { merge: true });
 
@@ -857,12 +864,29 @@ function showSingleRescheduleTimeSlots(date) {
       return `<div class="time-slot-reschedule closed">${timeSlotDisplay[slot]}<br><small>Closed</small></div>`;
     }
     
-    const isBooked = allBookings.some(b => 
+    const selectedBooking = currentRescheduleBookingIndex !== null
+      ? affectedBookingsForReschedule[currentRescheduleBookingIndex]
+      : allBookings.find(b => b.id === currentBookingId);
+    const selectedServiceType = selectedBooking?.serviceType;
+    const excludedBookingId = currentRescheduleBookingIndex !== null
+      ? selectedBooking?.id
+      : currentBookingId;
+    const isBooked = allBookings.some(b =>
       b.date === dateString && 
       b.timeSlot === slot && 
-      b.id !== currentBookingId &&
-      (b.status === 'pending' || b.status === 'confirmed' || b.status === 'rescheduled')
-    );
+      b.id !== excludedBookingId &&
+      ['pending', 'confirmed', 'rescheduled'].includes(b.status) &&
+      servicesConflict(selectedServiceType, b.serviceType)
+    ) || temporaryAssignments.some(assignment => {
+      if (assignment.bookingIndex === currentRescheduleBookingIndex ||
+          assignment.date !== dateString ||
+          assignment.timeSlot !== slot) {
+        return false;
+      }
+
+      const assignedBooking = affectedBookingsForReschedule[assignment.bookingIndex];
+      return servicesConflict(selectedServiceType, assignedBooking?.serviceType);
+    });
     
     if (isBooked) {
       return `<div class="time-slot-reschedule booked">${timeSlotDisplay[slot]}<br><small>Booked</small></div>`;
@@ -1069,6 +1093,7 @@ async function confirmAllReschedules() {
       await setDoc(doc(db, 'reservedSlots', booking.id), {
         date: booking.newDate,
         timeSlot: booking.newTime,
+        serviceType: booking.serviceType || 'TBI Assessment',
         status: 'rescheduled'
       }, { merge: true });
 
@@ -1136,7 +1161,10 @@ window.confirmBooking = async function(bookingId) {
       confirmedAt: Timestamp.now(),
       updatedAt: Timestamp.now()
     });
-    await setDoc(doc(db, 'reservedSlots', bookingId), { status: 'confirmed' }, { merge: true });
+    await setDoc(doc(db, 'reservedSlots', bookingId), {
+      status: 'confirmed',
+      serviceType: booking.serviceType || 'TBI Assessment'
+    }, { merge: true });
 
     const emailOpened = sendApprovalEmail(booking, composeWindow);
 
@@ -1262,13 +1290,22 @@ window.completeBooking = async function(bookingId) {
   if (!confirm('Mark this booking as completed?')) return;
   
   try {
+    const booking = allBookings.find(b => b.id === bookingId);
+    if (!booking) {
+      alert('Booking not found. Please refresh and try again.');
+      return;
+    }
+
     const bookingRef = doc(db, 'tbiBookings', bookingId);
     await updateDoc(bookingRef, {
       status: 'completed',
       completedAt: Timestamp.now(),
       updatedAt: Timestamp.now()
     });
-    await setDoc(doc(db, 'reservedSlots', bookingId), { status: 'completed' }, { merge: true });
+    await setDoc(doc(db, 'reservedSlots', bookingId), {
+      status: 'completed',
+      serviceType: booking.serviceType || 'TBI Assessment'
+    }, { merge: true });
 
     alert('Booking marked as completed!');
     loadBookings();
@@ -1299,7 +1336,10 @@ window.cancelBooking = async function(bookingId) {
       cancelledAt: Timestamp.now(),
       updatedAt: Timestamp.now()
     });
-    await setDoc(doc(db, 'reservedSlots', bookingId), { status: 'cancelled' }, { merge: true });
+    await setDoc(doc(db, 'reservedSlots', bookingId), {
+      status: 'cancelled',
+      serviceType: booking.serviceType || 'TBI Assessment'
+    }, { merge: true });
 
     const emailOpened = sendRejectionEmail(booking, reason, composeWindow);
 
@@ -1726,6 +1766,7 @@ async function migrateToReservedSlots() {
         await setDoc(doc(db, 'reservedSlots', docSnap.id), {
           date: b.date,
           timeSlot: b.timeSlot,
+          serviceType: b.serviceType || 'TBI Assessment',
           status: b.status || 'pending'
         });
         count++;

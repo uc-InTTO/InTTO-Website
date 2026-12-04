@@ -32,7 +32,6 @@ let allBookings = [];
 let currentWeekStart = new Date();
 
 const timeSlots = [
-  { start: '8:00AM', end: '8:30AM', value: '08:00' },
   { start: '8:30AM', end: '9:00AM', value: '08:30' },
   { start: '9:00AM', end: '9:30AM', value: '09:00' },
   { start: '9:30AM', end: '10:00AM', value: '09:30' },
@@ -46,8 +45,7 @@ const timeSlots = [
   { start: '2:30PM', end: '3:00PM', value: '14:30' },
   { start: '3:00PM', end: '3:30PM', value: '15:00' },
   { start: '3:30PM', end: '4:00PM', value: '15:30' },
-  { start: '4:00PM', end: '4:30PM', value: '16:00' },
-  { start: '4:30PM', end: '5:00PM', value: '16:30' }
+  { start: '4:00PM', end: '4:30PM', value: '16:00' }
 ];
 
 function initCalendar() {

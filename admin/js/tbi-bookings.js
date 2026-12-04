@@ -41,7 +41,6 @@ let singleRescheduleAssigned = false;
 let downloadDropdownOpen = false;
 
 const timeSlotDisplay = {
-  '08:00': '8:00AM - 8:30AM',
   '08:30': '8:30AM - 9:00AM',
   '09:00': '9:00AM - 9:30AM',
   '09:30': '9:30AM - 10:00AM',
@@ -57,8 +56,7 @@ const timeSlotDisplay = {
   '14:30': '2:30PM - 3:00PM',
   '15:00': '3:00PM - 3:30PM',
   '15:30': '3:30PM - 4:00PM',
-  '16:00': '4:00PM - 4:30PM',
-  '16:30': '4:30PM - 5:00PM'
+  '16:00': '4:00PM - 4:30PM'
 };
 
 const timeSlotOrder = Object.keys(timeSlotDisplay);
@@ -843,9 +841,9 @@ function showSingleRescheduleTimeSlots(date) {
   
   dateDisplay.textContent = formatDate(dateString);
   
-  const timeSlots = ['08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30', 
+  const timeSlots = ['08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30', 
                       '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', 
-                      '16:00', '16:30'];
+                      '16:00'];
   
   grid.innerHTML = timeSlots.map(slot => {
     const isClosed = closedSchedules.some(cs => {
@@ -1147,8 +1145,7 @@ window.confirmBooking = async function(bookingId) {
     } else {
       alert('Booking confirmed, but your browser blocked the email window. Please allow popups for this site.');
     }
-    loadBookings();
-    setTimeout(() => location.reload(), 1500);
+    await loadBookings();
   } catch (error) {
     console.error('Error confirming booking:', error);
     alert('Failed to confirm booking.');
@@ -1311,8 +1308,7 @@ window.cancelBooking = async function(bookingId) {
     } else {
       alert('Booking cancelled, but your browser blocked the email window. Please allow popups for this site.');
     }
-    loadBookings();
-    setTimeout(() => location.reload(), 1500);
+    await loadBookings();
   } catch (error) {
     console.error('Error cancelling booking:', error);
     alert('Failed to cancel booking.');
@@ -1458,9 +1454,9 @@ async function renderCalendarView() {
     weekDates.push(date);
   }
   
-  const timeSlots = ['08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30', 
+  const timeSlots = ['08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30', 
                       '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', 
-                      '16:00', '16:30'];
+                      '16:00'];
   
   let html = '';
   timeSlots.forEach(timeSlot => {

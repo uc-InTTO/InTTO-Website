@@ -68,6 +68,11 @@ function servicesConflict(firstServiceType, secondServiceType) {
     secondServiceType !== coworkingServiceType;
 }
 
+function isSaturdayDate(dateString) {
+  const [year, month, day] = dateString.split('-').map(Number);
+  return new Date(year, month - 1, day).getDay() === 6;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   setupEventListeners();
   // Wait for auth state to be restored before making authenticated Firestore reads
@@ -195,7 +200,7 @@ function renderBookings() {
     `;
     return;
   }
-  
+
   tbody.innerHTML = filteredBookings.map(booking => `
     <tr>
       <td>
@@ -714,6 +719,17 @@ async function handleSingleReschedule() {
     alert('Please enter a reason for rescheduling.');
     return;
   }
+
+  const booking = allBookings.find(b => b.id === currentBookingId);
+  if (!booking) {
+    alert('Booking not found. Please refresh and try again.');
+    return;
+  }
+  const newDate = formatDateForComparison(selectedSingleRescheduleDate);
+  if (isSaturdayDate(newDate) && booking.serviceType !== coworkingServiceType) {
+    alert('Only Co-Working Space bookings can be scheduled on Saturdays.');
+    return;
+  }
   
   const submitBtn = document.getElementById('confirmSingleReschedule');
   submitBtn.disabled = true;
@@ -722,8 +738,6 @@ async function handleSingleReschedule() {
   const composeWindow = openEmailComposerPlaceholder('Preparing Reschedule Email');
   
   try {
-    const booking = allBookings.find(b => b.id === currentBookingId);
-    const newDate = formatDateForComparison(selectedSingleRescheduleDate);
     const newTimeSlot = selectedSingleRescheduleTime;
     
     const bookingRef = doc(db, 'tbiBookings', currentBookingId);
@@ -845,8 +859,16 @@ function showSingleRescheduleTimeSlots(date) {
   const container = document.getElementById('timeSlotsReschedule');
   const grid = document.getElementById('timeSlotsGridReschedule');
   const dateDisplay = document.getElementById('selectedDateReschedule');
+  const selectedBooking = currentRescheduleBookingIndex !== null
+    ? affectedBookingsForReschedule[currentRescheduleBookingIndex]
+    : allBookings.find(b => b.id === currentBookingId);
+  const selectedServiceType = selectedBooking?.serviceType;
+  const excludedBookingId = currentRescheduleBookingIndex !== null
+    ? selectedBooking?.id
+    : currentBookingId;
+  const isSaturdayClosed = isSaturdayDate(dateString) && selectedServiceType !== coworkingServiceType;
   
-  dateDisplay.textContent = formatDate(dateString);
+  dateDisplay.textContent = `${formatDate(dateString)}${isSaturdayDate(dateString) ? ' - Co-Working Space only' : ''}`;
   
   const timeSlots = ['08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30', 
                       '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', 
@@ -863,14 +885,10 @@ function showSingleRescheduleTimeSlots(date) {
     if (isClosed) {
       return `<div class="time-slot-reschedule closed">${timeSlotDisplay[slot]}<br><small>Closed</small></div>`;
     }
-    
-    const selectedBooking = currentRescheduleBookingIndex !== null
-      ? affectedBookingsForReschedule[currentRescheduleBookingIndex]
-      : allBookings.find(b => b.id === currentBookingId);
-    const selectedServiceType = selectedBooking?.serviceType;
-    const excludedBookingId = currentRescheduleBookingIndex !== null
-      ? selectedBooking?.id
-      : currentBookingId;
+    if (isSaturdayClosed) {
+      return `<div class="time-slot-reschedule closed">${timeSlotDisplay[slot]}<br><small>Co-Working only</small></div>`;
+    }
+
     const isBooked = allBookings.some(b =>
       b.date === dateString && 
       b.timeSlot === slot && 
@@ -1062,6 +1080,14 @@ async function confirmAllReschedules() {
         
         const bookingElement = document.querySelector(`[data-index="${i}"]`);
         bookingElement?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+
+      if (isSaturdayDate(booking.newDate) && booking.serviceType !== coworkingServiceType) {
+        alert('Only Co-Working Space bookings can be scheduled on Saturdays.');
+        btn.disabled = false;
+        btn.textContent = 'Save All Reschedules & Send Emails';
+        document.querySelector(`[data-index="${i}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
     }

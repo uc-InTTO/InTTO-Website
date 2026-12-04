@@ -57,6 +57,10 @@ function isBookingConflict(booking, requestedServiceType) {
     requestedServiceType !== coworkingServiceType;
 }
 
+function isSaturdayBooking(date, serviceType) {
+  return date.getDay() === 6 && serviceType !== coworkingServiceType;
+}
+
 function initCalendar() {
   renderCalendar();
   setupEventListeners();
@@ -113,6 +117,9 @@ function renderCalendar() {
     }
     else {
       dayElement.classList.add('available');
+      if (dayOfWeek === 6) {
+        dayElement.title = 'Co-Working Space reservations only';
+      }
       dayElement.addEventListener('click', () => selectDate(dayDate, dayElement));
       
       // Removed 'cancelled' from this check so the day doesn't look busy if slots are free
@@ -127,7 +134,9 @@ function renderCalendar() {
       const hasPartialClosure = closedSchedules.some(cs => cs.date === dateString && cs.type === 'specific-hours');
       if (hasPartialClosure) {
         dayElement.classList.add('partial-closed');
-        dayElement.title = 'Some time slots are closed';
+        dayElement.title = dayOfWeek === 6
+          ? 'Co-Working Space reservations only; some time slots are closed'
+          : 'Some time slots are closed';
       }
     }
     
@@ -165,7 +174,8 @@ function showTimeSlots(date) {
   const grid = document.getElementById('timeSlotsGrid');
   const dateDisplay = document.getElementById('selectedDateDisplay');
   
-  dateDisplay.textContent = formatDisplayDate(date);
+  const isSaturday = date.getDay() === 6;
+  dateDisplay.textContent = `${formatDisplayDate(date)}${isSaturday ? ' - Co-Working Space only' : ''}`;
   
   grid.innerHTML = '';
   
@@ -194,11 +204,16 @@ function showTimeSlots(date) {
         booking.timeSlot === slot.value && isBookingConflict(booking, null)
       );
       
-      if (activeBooking) {
+      if (activeBooking || isSaturday) {
         slotElement.classList.add('booked');
         slotElement.classList.add('coworking-available');
-        slotElement.innerHTML = `${slot.start}-${slot.end}<br><small>Co-Working Space available</small>`;
-        slotElement.title = 'Booked for another service. Co-Working Space can still be booked.';
+        const availabilityNote = isSaturday
+          ? 'Co-Working Space only'
+          : 'Co-Working Space available';
+        slotElement.innerHTML = `${slot.start}-${slot.end}<br><small>${availabilityNote}</small>`;
+        slotElement.title = isSaturday
+          ? 'Only Co-Working Space reservations are available on Saturdays.'
+          : 'Booked for another service. Co-Working Space can still be booked.';
         slotElement.addEventListener('click', () => selectTimeSlot(slot, slotElement));
       } 
       else {
@@ -230,9 +245,14 @@ function showBookingModal() {
   const modal = document.getElementById('bookingModal');
   const modalDate = document.getElementById('modalDate');
   const modalTime = document.getElementById('modalTime');
+  const isSaturday = selectedDate.getDay() === 6;
   
   modalDate.textContent = formatDisplayDate(selectedDate);
   modalTime.textContent = `${selectedTimeSlot.start}-${selectedTimeSlot.end}`;
+  modal.querySelector('h2').textContent = isSaturday ? 'Book Co-Working Space' : 'Book TBI Assessment';
+  if (isSaturday) {
+    document.getElementById('serviceType').value = coworkingServiceType;
+  }
   
   modal.classList.add('active');
   document.body.style.overflow = 'hidden';
@@ -362,6 +382,11 @@ async function handleBookingSubmit(e) {
     
     const dateString = formatDate(selectedDate);
 
+    if (isSaturdayBooking(selectedDate, formData.serviceType)) {
+      alert('Only Co-Working Space reservations are available on Saturdays.');
+      return;
+    }
+
     // Check availability via public reservedSlots (no PII, readable by everyone)
     const reservedSlotsRef = collection(db, 'reservedSlots');
     const q = query(
@@ -472,6 +497,7 @@ function renderCalendarView() {
 }
 
 function getCalendarCellData(dateStr, timeSlot) {
+  const isSaturday = new Date(`${dateStr}T00:00:00`).getDay() === 6;
   const closedSlot = closedSchedules.find(cs => {
     if (cs.date !== dateStr) return false;
     if (cs.type === 'full-day') return true;
@@ -504,6 +530,7 @@ function getCalendarCellData(dateStr, timeSlot) {
           <span class="status-badge ${activeBooking.status}">${activeBooking.status}</span>
           <small>${activeBooking.fullName || ''}</small>
           <small>${activeBooking.serviceType || 'TBI Assessment'}</small>
+          ${isSaturday ? '<small>Co-Working Space only</small>' : ''}
         </div>
       </td>
     `;
@@ -512,7 +539,7 @@ function getCalendarCellData(dateStr, timeSlot) {
   return `
     <td class="calendar-cell available">
       <div class="cell-content">
-        <span class="status-text">Available</span>
+        <span class="status-text">${isSaturday ? 'Co-Working Space only' : 'Available'}</span>
       </div>
     </td>
   `;

@@ -19,6 +19,9 @@ const auth = getAuth(app);
 
 let allBookings = [];
 let filteredBookings = [];
+let searchableBookings = null;
+let isSearchViewActive = false;
+let searchDebounceTimer = null;
 let duplicateBookingIds = new Set();
 const BOOKINGS_PAGE_SIZE = 25;
 let currentBookingsPage = 1;
@@ -88,6 +91,8 @@ async function loadBookings(page = 1) {
   try {
     if (page === 1) {
       resetBookingsPagination();
+      searchableBookings = null;
+      isSearchViewActive = false;
     }
 
     const bookingsRef = collection(db, 'tbiBookings');
@@ -150,6 +155,11 @@ async function loadBookings(page = 1) {
     });
 
     allBookings.sort(sortBookingsByDateAndTime);
+
+    if (document.getElementById('searchFilter')?.value.trim()) {
+      await applyFilters();
+      return;
+    }
 
     duplicateBookingIds = new Set();
     try {
@@ -317,7 +327,10 @@ function setupEventListeners() {
   document.getElementById('statusFilter')?.addEventListener('change', applyFilters);
   document.getElementById('serviceFilter')?.addEventListener('change', applyFilters);
   document.getElementById('dateFilter')?.addEventListener('change', applyFilters);
-  document.getElementById('searchFilter')?.addEventListener('input', applyFilters);
+  document.getElementById('searchFilter')?.addEventListener('input', () => {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(applyFilters, 250);
+  });
   document.getElementById('resetFilters')?.addEventListener('click', resetFilters);
   document.getElementById('previousBookingsPage')?.addEventListener('click', () => {
     if (currentBookingsPage > 1) {
@@ -422,11 +435,52 @@ function setupEventListeners() {
   }
 }
 
-function applyFilters() {
+async function applyFilters() {
   const statusFilter = document.getElementById('statusFilter').value;
   const serviceFilter = document.getElementById('serviceFilter').value;
   const dateFilter = document.getElementById('dateFilter').value;
-  const searchFilter = document.getElementById('searchFilter').value.toLowerCase();
+  const searchFilter = document.getElementById('searchFilter').value.trim().toLowerCase();
+
+  if (searchFilter) {
+    try {
+      if (!searchableBookings) {
+        const snapshot = await getDocs(query(
+          collection(db, 'tbiBookings'),
+          orderBy('date', 'desc')
+        ));
+        searchableBookings = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        }));
+        searchableBookings.sort(sortBookingsByDateAndTime);
+        try {
+          duplicateBookingIds = await findDuplicateBookingIds(searchableBookings);
+        } catch (error) {
+          console.error('Error checking duplicate schedules:', error);
+          showError('Bookings loaded, but duplicate schedules could not be checked.');
+        }
+      }
+
+      if (searchFilter !== document.getElementById('searchFilter').value.trim().toLowerCase()) {
+        return;
+      }
+
+      allBookings = searchableBookings;
+      isSearchViewActive = true;
+    } catch (error) {
+      console.error('Error searching bookings:', error);
+      showError('Failed to search bookings');
+      return;
+    }
+  } else if (isSearchViewActive) {
+    searchableBookings = null;
+    isSearchViewActive = false;
+    await loadBookings(1);
+    if (statusFilter !== 'all' || serviceFilter !== 'all' || dateFilter) {
+      await applyFilters();
+    }
+    return;
+  }
   
   filteredBookings = allBookings.filter(booking => {
     if (statusFilter !== 'all' && booking.status !== statusFilter) return false;
@@ -452,7 +506,24 @@ function applyFilters() {
   filteredBookings.sort(sortBookingsByDateAndTime);
   
   renderBookings();
-  updateBookingsPagination();
+  if (searchFilter) {
+    updateSearchPagination();
+    updateStats();
+  } else {
+    updateBookingsPagination();
+  }
+}
+
+function updateSearchPagination() {
+  const previousButton = document.getElementById('previousBookingsPage');
+  const nextButton = document.getElementById('nextBookingsPage');
+  const status = document.getElementById('bookingsPaginationStatus');
+
+  if (!previousButton || !nextButton || !status) return;
+
+  previousButton.disabled = true;
+  nextButton.disabled = true;
+  status.textContent = `${filteredBookings.length} search result${filteredBookings.length === 1 ? '' : 's'}`;
 }
 
 function sortBookingsByDateAndTime(a, b) {
